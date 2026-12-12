@@ -1,26 +1,189 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trang Web Python Đầu Tiên</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f9;
-            text-align: center;
-            padding-top: 100px;
-        }
-        h1 {
-            color: #2c3e50;
-        }
-        p {
-            color: #7f8c8d;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Figma / Wireframe Canvas</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #18181b; color: #f4f4f5; display: flex; flex-direction: column; height: 100vh; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 10px 14px; background: #27272a; border-bottom: 1px solid #3f3f46;
+    }
+    button, input[type="color"] {
+      border: 1px solid #52525b; background: #3f3f46; color: #fff;
+      padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    button:hover { background: #52525b; }
+    button.danger { background: #7f1d1d; border-color: #991b1b; }
+    .workspace { flex: 1; display: flex; overflow: hidden; }
+    .canvas {
+      flex: 1; position: relative; margin: 16px; border-radius: 10px;
+      background-color: #fafafa;
+      background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
+      background-size: 16px 16px; overflow: hidden;
+    }
+    .item {
+      position: absolute; min-width: 120px; min-height: 48px;
+      padding: 10px 12px; border-radius: 8px; cursor: grab;
+      user-select: none; color: #18181b; font-size: 14px;
+      border: 1.5px solid rgba(24, 24, 27, 0.25);
+    }
+    .item:active { cursor: grabbing; }
+    .item.selected { outline: 2px solid #2563eb; outline-offset: 2px; }
+    .hint { font-size: 12px; color: #a1a1aa; margin-left: auto; }
+  </style>
 </head>
 <body>
-    <h1>Xin chào, {{ name }}! 👋</h1>
-    <p>Trang web này được xây dựng thành công bằng Python và Flask.</p>
+  <div class="toolbar">
+    <button onclick="addFrame()">+ Frame</button>
+    <button onclick="addText()">+ Text</button>
+    <label style="font-size:13px; display:flex; align-items:center; gap:6px;">
+      Màu nền:
+      <input type="color" id="bgColor" value="#fef08a" onchange="changeSelectedColor(this.value)" />
+    </label>
+    <button onclick="editSelectedText()">Sửa chữ</button>
+    <button class="danger" onclick="deleteSelected()">Xóa</button>
+    <button onclick="saveLayout()">Lưu layout</button>
+    <button onclick="loadLayout()">Tải layout</button>
+    <span class="hint">Kéo thả để di chuyển • Click để chọn</span>
+  </div>
+
+  <div class="workspace">
+    <div id="canvas" class="canvas" onclick="clearSelection(event)"></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    let elements = [];
+    let selectedId = null;
+    let dragState = null;
+
+    function createItem(type, text, bg, x, y) {
+      return {
+        id: 'el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type,
+        text,
+        bg,
+        x,
+        y
+      };
+    }
+
+    function addFrame() {
+      const color = document.getElementById('bgColor').value;
+      elements.push(createItem('frame', 'Khung giao diện (Frame)', color, 60 + elements.length * 18, 60 + elements.length * 18));
+      render();
+    }
+
+    function addText() {
+      elements.push(createItem('text', 'Tiêu đề hoặc ghi chú', '#ffffff', 90 + elements.length * 18, 120 + elements.length * 18));
+      render();
+    }
+
+    function selectItem(e, id) {
+      e.stopPropagation();
+      selectedId = id;
+      const item = elements.find(el => el.id === id);
+      if (item && item.bg.startsWith('#')) {
+        document.getElementById('bgColor').value = item.bg;
+      }
+      render();
+    }
+
+    function clearSelection(e) {
+      if (e.target === canvas) {
+        selectedId = null;
+        render();
+      }
+    }
+
+    function changeSelectedColor(color) {
+      if (!selectedId) return;
+      const item = elements.find(el => el.id === selectedId);
+      if (item) {
+        item.bg = color;
+        render();
+      }
+    }
+
+    function editSelectedText() {
+      if (!selectedId) return alert('Hãy chọn một khối trước.');
+      const item = elements.find(el => el.id === selectedId);
+      if (!item) return;
+      const nextText = prompt('Nhập nội dung mới:', item.text);
+      if (nextText !== null) {
+        item.text = nextText;
+        render();
+      }
+    }
+
+    function deleteSelected() {
+      if (!selectedId) return;
+      elements = elements.filter(el => el.id !== selectedId);
+      selectedId = null;
+      render();
+    }
+
+    function saveLayout() {
+      localStorage.setItem('mini_figma_layout', JSON.stringify(elements));
+      alert('Đã lưu layout vào localStorage.');
+    }
+
+    function loadLayout() {
+      const raw = localStorage.getItem('mini_figma_layout');
+      if (!raw) return alert('Chưa có layout đã lưu.');
+      elements = JSON.parse(raw);
+      selectedId = null;
+      render();
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragState) return;
+      const item = elements.find(el => el.id === dragState.id);
+      if (!item) return;
+      item.x = Math.max(0, e.clientX - dragState.offsetX);
+      item.y = Math.max(0, e.clientY - dragState.offsetY);
+      const dom = document.getElementById(item.id);
+      if (dom) {
+        dom.style.left = item.x + 'px';
+        dom.style.top = item.y + 'px';
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      dragState = null;
+    });
+
+    function render() {
+      canvas.innerHTML = '';
+      elements.forEach(el => {
+        const div = document.createElement('div');
+        div.id = el.id;
+        div.className = 'item' + (el.id === selectedId ? ' selected' : '');
+        div.style.left = el.x + 'px';
+        div.style.top = el.y + 'px';
+        div.style.background = el.bg;
+        div.style.fontWeight = el.type === 'text' ? '600' : '500';
+        div.textContent = el.text;
+
+        div.addEventListener('mousedown', (e) => {
+          selectItem(e, el.id);
+          const rect = div.getBoundingClientRect();
+          dragState = { id: el.id, offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top };
+        });
+
+        canvas.appendChild(div);
+      });
+    }
+
+    elements = [
+      createItem('frame', 'Header / Navbar', '#dbeafe', 40, 40),
+      createItem('frame', 'Card Ghi Chú', '#fef9c3', 40, 130),
+      createItem('text', 'Ghi chú mẫu trên canvas', '#ffffff', 220, 155)
+    ];
+    render();
+  </script>
 </body>
 </html>
